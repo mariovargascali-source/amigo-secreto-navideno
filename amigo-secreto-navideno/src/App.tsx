@@ -444,7 +444,7 @@ export default function App() {
   const [editingParticipantName, setEditingParticipantName] = useState('');
 
   // Estado Jugador
-  const [playerDrawId, setPlayerDrawId] = useState<string | null>(null);
+ const [_playerDrawId, setPlayerDrawId] = useState<string | null>(null);
   const [playerDraw, setPlayerDraw] = useState<DrawData | null>(null);
   const [playerNameInput, setPlayerNameInput] = useState('');
   const [currentPlayer, setCurrentPlayer] = useState<Participant | null>(null);
