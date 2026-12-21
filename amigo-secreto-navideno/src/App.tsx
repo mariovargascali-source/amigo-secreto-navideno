@@ -14,7 +14,6 @@ import {
   Copy,
   RefreshCw,
   LogOut,
-  Lock,
   Calendar,
   FileText,
   ArrowLeft,
@@ -24,13 +23,10 @@ import {
   X,
   CheckCircle2,
   Clock,
-  Eye,
-  EyeOff,
 } from 'lucide-react';
 import { initializeApp, getApps, type FirebaseApp } from 'firebase/app';
 import {
   getAuth,
-  signInWithEmailAndPassword,
   signInAnonymously,
   onAuthStateChanged,
   signOut,
@@ -103,7 +99,6 @@ interface DrawData {
 
 type Screen =
   | 'home'
-  | 'host-login'
   | 'host-dashboard'
   | 'host-create'
   | 'host-share'
@@ -200,7 +195,9 @@ class ChristmasAudio {
 
   private init() {
     if (!this.ctx) {
-      const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
     }
     if (this.ctx.state === 'suspended') {
@@ -399,7 +396,12 @@ const ConfettiCanvas: React.FC = () => {
 const ChristmasLights: React.FC = () => (
   <div className="pointer-events-none fixed top-0 left-0 right-0 z-20 flex justify-around overflow-hidden py-1">
     {Array.from({ length: 18 }).map((_, i) => {
-      const colors = ['bg-red-500 shadow-red-400', 'bg-amber-400 shadow-amber-300', 'bg-emerald-400 shadow-emerald-300', 'bg-white shadow-white'];
+      const colors = [
+        'bg-red-500 shadow-red-400',
+        'bg-amber-400 shadow-amber-300',
+        'bg-emerald-400 shadow-emerald-300',
+        'bg-white shadow-white',
+      ];
       const color = colors[i % colors.length];
       return (
         <div key={i} className="flex flex-col items-center">
@@ -425,9 +427,6 @@ export default function App() {
 
   // Estado Anfitrión
   const [hostUser, setHostUser] = useState<{ uid: string; email: string } | null>(null);
-  const [loginEmail, setLoginEmail] = useState('');
-  const [loginPassword, setLoginPassword] = useState('');
-  const [showPass, setShowPass] = useState(false);
   const [hostDraws, setHostDraws] = useState<DrawData[]>([]);
   const [activeDraw, setActiveDraw] = useState<DrawData | null>(null);
 
@@ -444,7 +443,7 @@ export default function App() {
   const [editingParticipantName, setEditingParticipantName] = useState('');
 
   // Estado Jugador
- const [_playerDrawId, setPlayerDrawId] = useState<string | null>(null);
+  const [_playerDrawId, setPlayerDrawId] = useState<string | null>(null);
   const [playerDraw, setPlayerDraw] = useState<DrawData | null>(null);
   const [playerNameInput, setPlayerNameInput] = useState('');
   const [currentPlayer, setCurrentPlayer] = useState<Participant | null>(null);
@@ -468,11 +467,11 @@ export default function App() {
     }
   }, []);
 
-  // Escuchar sesión del anfitrión en Firebase
+  // Escuchar sesión del anfitrión en Firebase (incluye anónima)
   useEffect(() => {
     if (!isFirebaseConfigured || !auth) return;
     const unsub = onAuthStateChanged(auth, (user) => {
-      if (user && !user.isAnonymous) {
+      if (user) {
         setHostUser({ uid: user.uid, email: user.email || 'Anfitrión' });
         loadHostDraws(user.uid);
       } else {
@@ -550,27 +549,29 @@ export default function App() {
   };
 
   // -------------------------------------------------------------------------
-  // ACCIONES DEL ANFITRIÓN
+  // ACCIONES DEL ANFITRIÓN (Acceso directo sin login ni contraseña)
   // -------------------------------------------------------------------------
-  const handleHostLogin = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleEnterHostDashboard = async () => {
     setLoading(true);
     try {
       if (isFirebaseConfigured && auth) {
-        const cred = await signInWithEmailAndPassword(auth, loginEmail.trim(), loginPassword);
-        setHostUser({ uid: cred.user.uid, email: cred.user.email || loginEmail });
-        await loadHostDraws(cred.user.uid);
+        let uid = auth.currentUser?.uid;
+        if (!uid) {
+          const cred = await signInAnonymously(auth);
+          uid = cred.user.uid;
+        }
+        setHostUser({ uid, email: auth.currentUser?.email || 'Anfitrión' });
+        await loadHostDraws(uid);
         setScreen('host-dashboard');
       } else {
-        // Modo local de prueba si aún no hay .env de Firebase
         const demoUid = 'local-host';
-        setHostUser({ uid: demoUid, email: loginEmail.trim() || 'anfitrion@demo.local' });
+        setHostUser({ uid: demoUid, email: 'Anfitrión (Local)' });
         await loadHostDraws(demoUid);
         setScreen('host-dashboard');
         notify('Modo prueba local activo. Conecta Firebase para compartir entre móviles.', 'info');
       }
     } catch {
-      notify('Credenciales incorrectas. Verifica tu correo y contraseña.', 'error');
+      notify('No se pudo abrir el panel. Inténtalo de nuevo.', 'error');
     } finally {
       setLoading(false);
     }
@@ -951,11 +952,12 @@ export default function App() {
 
             <div className="flex flex-col gap-4 sm:flex-row sm:justify-center">
               <button
-                onClick={() => setScreen(hostUser ? 'host-dashboard' : 'host-login')}
-                className="flex items-center justify-center gap-3 rounded-2xl border border-amber-300/50 bg-gradient-to-r from-red-600 to-red-700 px-8 py-4 text-lg font-bold text-white shadow-[0_10px_30px_rgba(220,38,38,0.45)] transition hover:scale-[1.03] hover:from-red-500 hover:to-red-600 active:scale-95"
+                onClick={handleEnterHostDashboard}
+                disabled={loading}
+                className="flex items-center justify-center gap-3 rounded-2xl border border-amber-300/50 bg-gradient-to-r from-red-600 to-red-700 px-8 py-4 text-lg font-bold text-white shadow-[0_10px_30px_rgba(220,38,38,0.45)] transition hover:scale-[1.03] hover:from-red-500 hover:to-red-600 active:scale-95 disabled:opacity-60"
               >
                 <ShieldCheck className="h-6 w-6 text-amber-200" />
-                Panel del Anfitrión
+                {loading ? 'Entrando...' : 'Panel del Anfitrión'}
               </button>
             </div>
             <p className="mt-6 text-sm text-white/60">
@@ -964,73 +966,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 2. ACCESO DEL ANFITRIÓN ---------------- */}
-        {screen === 'host-login' && (
-          <div className="w-full max-w-md rounded-3xl border border-amber-300/30 bg-black/45 p-7 shadow-2xl backdrop-blur-xl">
-            <button
-              onClick={() => setScreen('home')}
-              className="mb-5 flex items-center gap-1.5 text-sm text-amber-200/80 hover:text-amber-200"
-            >
-              <ArrowLeft className="h-4 w-4" /> Volver
-            </button>
-            <div className="mb-6 text-center">
-              <div className="mx-auto mb-3 flex h-14 w-14 items-center justify-center rounded-2xl bg-red-600/90 shadow-lg">
-                <Lock className="h-7 w-7 text-amber-200" />
-              </div>
-              <h2 className="text-2xl font-bold text-amber-200">Acceso del Anfitrión</h2>
-              <p className="mt-1 text-sm text-white/70">
-                Crea y gestiona tus sorteos de forma privada.
-              </p>
-            </div>
-
-            <form onSubmit={handleHostLogin} className="space-y-4">
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-amber-200/80">
-                  Correo electrónico
-                </label>
-                <input
-                  type="email"
-                  required={isFirebaseConfigured}
-                  value={loginEmail}
-                  onChange={(e) => setLoginEmail(e.target.value)}
-                  placeholder="tu@correo.com"
-                  className="w-full rounded-xl border border-white/20 bg-white/10 px-4 py-3 text-white placeholder-white/40 outline-none focus:border-amber-300"
-                />
-              </div>
-              <div>
-                <label className="mb-1.5 block text-xs font-semibold uppercase tracking-wide text-amber-200/80">
-                  Contraseña
-                </label>
-                <div className="relative">
-                  <input
-                    type={showPass ? 'text' : 'password'}
-                    required={isFirebaseConfigured}
-                    value={loginPassword}
-                    onChange={(e) => setLoginPassword(e.target.value)}
-                    placeholder="••••••••"
-                    className="w-full rounded-xl border border-white/20 bg-white/10 px-4 py-3 pr-11 text-white placeholder-white/40 outline-none focus:border-amber-300"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowPass(!showPass)}
-                    className="absolute right-3 top-3.5 text-white/50 hover:text-white"
-                  >
-                    {showPass ? <EyeOff className="h-5 w-5" /> : <Eye className="h-5 w-5" />}
-                  </button>
-                </div>
-              </div>
-              <button
-                type="submit"
-                disabled={loading}
-                className="w-full rounded-xl bg-gradient-to-r from-amber-500 to-amber-600 py-3.5 font-bold text-slate-950 shadow-lg transition hover:from-amber-400 hover:to-amber-500 disabled:opacity-60"
-              >
-                {loading ? 'Entrando...' : 'Entrar al Panel'}
-              </button>
-            </form>
-          </div>
-        )}
-
-        {/* ---------------- 3. PANEL PRIVADO DEL ANFITRIÓN ---------------- */}
+        {/* ---------------- 2. PANEL PRIVADO DEL ANFITRIÓN ---------------- */}
         {screen === 'host-dashboard' && (
           <div className="w-full max-w-3xl rounded-3xl border border-amber-300/30 bg-black/45 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
             <div className="mb-6 flex flex-wrap items-center justify-between gap-4 border-b border-white/10 pb-4">
@@ -1127,7 +1063,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 4. CREACIÓN DEL SORTEO ---------------- */}
+        {/* ---------------- 3. CREACIÓN DEL SORTEO ---------------- */}
         {screen === 'host-create' && (
           <div className="w-full max-w-3xl rounded-3xl border border-amber-300/30 bg-black/45 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
             <button
@@ -1280,7 +1216,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 5. COMPARTIR POR WHATSAPP ---------------- */}
+        {/* ---------------- 4. COMPARTIR POR WHATSAPP ---------------- */}
         {screen === 'host-share' && activeDraw && (
           <div className="w-full max-w-xl rounded-3xl border border-amber-300/40 bg-black/50 p-7 text-center shadow-2xl backdrop-blur-xl">
             <button
@@ -1331,7 +1267,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 6. PANEL DE SEGUIMIENTO ---------------- */}
+        {/* ---------------- 5. PANEL DE SEGUIMIENTO ---------------- */}
         {screen === 'host-tracking' && activeDraw && (
           <div className="w-full max-w-3xl rounded-3xl border border-amber-300/30 bg-black/50 p-6 shadow-2xl backdrop-blur-xl sm:p-8">
             <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -1438,7 +1374,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 7. REGISTRO DEL JUGADOR ---------------- */}
+        {/* ---------------- 6. REGISTRO DEL JUGADOR ---------------- */}
         {screen === 'player-register' && playerDraw && (
           <div className="w-full max-w-md rounded-3xl border border-amber-300/40 bg-black/50 p-7 text-center shadow-2xl backdrop-blur-xl">
             <div className="mx-auto mb-3 flex h-16 w-16 items-center justify-center rounded-2xl bg-red-600 shadow-lg">
@@ -1471,7 +1407,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 8. REGLAS DEL JUEGO ---------------- */}
+        {/* ---------------- 7. REGLAS DEL JUEGO ---------------- */}
         {screen === 'player-rules' && playerDraw && currentPlayer && (
           <div className="w-full max-w-lg rounded-3xl border border-amber-300/40 bg-black/55 p-7 shadow-2xl backdrop-blur-xl">
             <h2 className="mb-1 text-2xl font-bold text-amber-200">📜 Reglas del Sorteo</h2>
@@ -1503,7 +1439,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 9. TÓMBOLA NAVIDEÑA ANIMADA ---------------- */}
+        {/* ---------------- 8. TÓMBOLA NAVIDEÑA ANIMADA ---------------- */}
         {screen === 'player-tombola' && playerDraw && currentPlayer && (
           <div className="w-full max-w-lg text-center">
             <p className="mb-2 text-sm font-semibold text-amber-200">
@@ -1541,7 +1477,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 10. RESULTADO PRIVADO ---------------- */}
+        {/* ---------------- 9. RESULTADO PRIVADO ---------------- */}
         {screen === 'player-result' && revealedSecretFriend && (
           <div className="w-full max-w-lg rounded-3xl border-2 border-amber-300 bg-gradient-to-b from-red-900/90 to-emerald-950/90 p-8 text-center shadow-[0_0_60px_rgba(245,158,11,0.5)] backdrop-blur-xl">
             <Trophy className="mx-auto mb-3 h-14 w-14 text-amber-300" />
@@ -1562,7 +1498,7 @@ export default function App() {
           </div>
         )}
 
-        {/* ---------------- 11. SORTEO FINALIZADO ---------------- */}
+        {/* ---------------- 10. SORTEO FINALIZADO ---------------- */}
         {screen === 'draw-closed' && (
           <div className="w-full max-w-md rounded-3xl border border-amber-300/30 bg-black/50 p-8 text-center shadow-2xl backdrop-blur-xl">
             <div className="mx-auto mb-4 text-5xl">🎄</div>
