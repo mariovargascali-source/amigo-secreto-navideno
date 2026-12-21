@@ -94,7 +94,6 @@ interface DrawData {
   createdAt: string;
   ownerId: string;
   participants: Participant[];
-  // Las asignaciones se guardan aparte en Firestore (colección privada) o en localStorage en modo demo
 }
 
 type Screen =
@@ -129,12 +128,6 @@ const generateId = (len = 8): string => {
   return result;
 };
 
-/**
- * Genera una asignación aleatoria global válida (derangement):
- * - Nadie se toca a sí mismo
- * - Nadie se repite
- * - Todos tienen exactamente un amigo secreto
- */
 function generateDerangement(participants: Participant[]): Record<string, string> {
   if (participants.length < 2) {
     throw new Error('Se necesitan al menos 2 participantes para realizar el sorteo.');
@@ -142,9 +135,8 @@ function generateDerangement(participants: Participant[]): Record<string, string
   const ids = participants.map((p) => p.id);
   const shuffled = [...ids];
 
-  // Algoritmo de Sattolo / ciclo único aleatorio garantizado
   for (let i = shuffled.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * i); // estrictamente menor que i
+    const j = Math.floor(Math.random() * i);
     [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
   }
 
@@ -201,7 +193,7 @@ class ChristmasAudio {
       this.ctx = new AudioCtx();
     }
     if (this.ctx.state === 'suspended') {
-      this.ctx.resume();
+      this.ctx.resume().catch(() => {});
     }
   }
 
@@ -226,7 +218,6 @@ class ChristmasAudio {
       return false;
     }
     this.isPlaying = true;
-    // Melodía suave estilo Jingle Bells
     const notes: [number, number][] = [
       [329.63, 260], [329.63, 260], [329.63, 520],
       [329.63, 260], [329.63, 260], [329.63, 520],
@@ -421,7 +412,7 @@ const ChristmasLights: React.FC = () => (
 // ---------------------------------------------------------------------------
 export default function App() {
   const [screen, setScreen] = useState<Screen>('home');
-  const [musicOn, setMusicOn] = useState(false);
+  const [musicOn, setMusicOn] = useState(true);
   const [loading, setLoading] = useState(false);
   const [toast, setToast] = useState<{ type: 'error' | 'success' | 'info'; msg: string } | null>(null);
 
@@ -456,6 +447,25 @@ export default function App() {
     setToast({ msg, type });
     window.setTimeout(() => setToast(null), 4200);
   };
+
+  // Activar música automáticamente al entrar (y al primer toque/clic si el navegador bloquea el autoplay)
+  useEffect(() => {
+    const startMusic = () => {
+      if (!audioEngine.isPlaying) {
+        const active = audioEngine.toggleMusic();
+        setMusicOn(active);
+      }
+    };
+
+    startMusic();
+    window.addEventListener('click', startMusic, { once: true });
+    window.addEventListener('touchstart', startMusic, { once: true });
+
+    return () => {
+      window.removeEventListener('click', startMusic);
+      window.removeEventListener('touchstart', startMusic);
+    };
+  }, []);
 
   // Leer enlace ?sorteo=ID al cargar la página
   useEffect(() => {
@@ -654,7 +664,6 @@ export default function App() {
         participants: draftParticipants,
       };
 
-      // Asignación global segura (desarreglo)
       const assignments = generateDerangement(draftParticipants);
 
       if (isFirebaseConfigured && db) {
@@ -784,7 +793,6 @@ export default function App() {
     setIsSpinning(true);
     audioEngine.playBell();
 
-    // Animación de nombres girando con velocidad variable
     const names = playerDraw.participants
       .filter((p) => p.id !== currentPlayer.id)
       .map((p) => p.name);
@@ -858,7 +866,6 @@ export default function App() {
         saveLocalDraws(all);
       }
 
-      // Pausa de suspense antes de revelar
       window.setTimeout(() => {
         setRevealedSecretFriend(secretFriendName);
         setIsSpinning(false);
@@ -1447,7 +1454,6 @@ export default function App() {
             </p>
             <h2 className="mb-8 text-3xl font-extrabold text-white">🎄 Tómbola Navideña 🎄</h2>
 
-            {/* Esfera / Tambor 3D visual */}
             <div className="relative mx-auto mb-8 flex h-72 w-72 items-center justify-center">
               <div
                 className={`absolute inset-0 rounded-full border-4 border-dashed border-amber-300/80 shadow-[0_0_50px_rgba(245,158,11,0.5)] ${
